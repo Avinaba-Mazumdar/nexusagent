@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { AlertCircle, Bot, Briefcase, Info, Loader2, Plus, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertCircle, Bot, Briefcase, Info, Loader2, Plus, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { MarkdownRenderer } from '@/components/canvas';
@@ -28,6 +28,7 @@ export interface ChatCanvasProps {
     onScroll: () => void;
     onNewChat: () => void;
     onRetry: (msg: ChatItem) => void;
+    onFeedback?: (msg: ChatItem, rating: 'up' | 'down', reason?: 'wrong_number' | 'missing_citation' | 'outdated' | 'other') => void;
     onCitationClick: (cite: Citation) => void;
     onHireMeClick: () => void;
     onSelectPrompt: (promptText: string) => void;
@@ -69,6 +70,7 @@ export function ChatCanvas({
     onScroll,
     onNewChat,
     onRetry,
+    onFeedback,
     onCitationClick,
     onHireMeClick,
     onSelectPrompt,
@@ -275,6 +277,61 @@ export function ChatCanvas({
                                                             >
                                                                 Regenerate
                                                             </button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                {onFeedback && msg.content && msg.query && !msg.stopped && (
+                                                    <div className="mt-2.5 pt-2 border-t border-border/50 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onFeedback(msg, 'up')}
+                                                            aria-label="Helpful answer"
+                                                            aria-pressed={msg.feedback?.rating === 'up'}
+                                                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                                                                msg.feedback?.rating === 'up'
+                                                                    ? 'border-primary/40 bg-primary/10 text-primary'
+                                                                    : 'border-border/60 hover:bg-secondary text-muted-foreground'
+                                                            }`}
+                                                        >
+                                                            <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+                                                            <span>Helpful</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onFeedback(msg, 'down')}
+                                                            aria-label="Report issue with answer"
+                                                            aria-pressed={msg.feedback?.rating === 'down'}
+                                                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                                                                msg.feedback?.rating === 'down'
+                                                                    ? 'border-warning-border bg-warning-bg text-warning'
+                                                                    : 'border-border/60 hover:bg-secondary text-muted-foreground'
+                                                            }`}
+                                                        >
+                                                            <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+                                                            <span>Issue</span>
+                                                        </button>
+                                                        {msg.feedback?.rating === 'down' && !msg.feedback.reason && (
+                                                            <div className="flex flex-wrap items-center gap-1 ml-1">
+                                                                {(
+                                                                    [
+                                                                        ['wrong_number', 'Wrong number'],
+                                                                        ['missing_citation', 'Missing citation'],
+                                                                        ['outdated', 'Outdated']
+                                                                    ] as const
+                                                                ).map(([code, label]) => (
+                                                                    <button
+                                                                        key={code}
+                                                                        type="button"
+                                                                        onClick={() => onFeedback(msg, 'down', code)}
+                                                                        className="px-2 py-0.5 rounded border border-border bg-secondary/40 hover:bg-secondary text-foreground cursor-pointer"
+                                                                    >
+                                                                        {label}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                        {msg.feedback?.reason && (
+                                                            <span className="text-xs text-muted-foreground">Thanks — logged for evals.</span>
                                                         )}
                                                     </div>
                                                 )}

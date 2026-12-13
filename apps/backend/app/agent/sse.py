@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pydantic import BaseModel
 
 from app.agent.state import AgentState, ToolEvent
-from app.agent.tools import RAG_TOOL_NAME, WEB_TOOL_NAME
+from app.agent.tools import METRICS_TOOL_NAME, RAG_TOOL_NAME, WEB_TOOL_NAME
 from app.db.models import (
     AgentDoneEventWire,
     CitationWire,
@@ -111,10 +111,13 @@ def done_frame(
             ],
             webSources=[WebSourceWire(title=s.title, url=s.url) for s in state.web_sources],
             grounding=state.grounding,
+            groundingFeedback=state.grounding_feedback,
             model=state.model,
             quotaRemaining=quota_remaining,
             invalidCitations=state.invalid_citations,
             uncited=state.uncited,
+            cacheHit=state.cache_hit,
+            correctionApplied=state.correction_applied,
             isComplete=True,
             completedAt=state.completed_at.isoformat() if state.completed_at else None,
         ),
@@ -185,7 +188,7 @@ def _tools_frames(state: AgentState, events: list[ToolEvent]) -> list[str]:
     for ev in events:
         citations = (
             [CitationWire.model_validate(c) for c in state.citations]
-            if ev.tool == RAG_TOOL_NAME
+            if ev.tool in {RAG_TOOL_NAME, METRICS_TOOL_NAME}
             else []
         )
         web_sources = (

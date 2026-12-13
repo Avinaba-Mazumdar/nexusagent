@@ -86,12 +86,23 @@ class ModelRouter:
         self._clock: Callable[[], float] = clock
         self._cooling_until: dict[str, float] = {}
 
-    def candidates(self, prefer_lite: bool = False) -> list[str]:
+    def candidates(self, prefer_lite: bool = False, prefer_strong: bool = False) -> list[str]:
         """Configured models that are not cooling down, in preference order."""
         now = self._clock()
         available = [m for m in self.models if self._cooling_until.get(m, 0.0) <= now]
         if prefer_lite:
             return sorted(available, key=lambda m: 0 if "lite" in m.lower() else 1)
+        if prefer_strong:
+            # Prefer full Gemini models first, then Gemma, then flash-lite last.
+            def _strength_key(model: str) -> int:
+                low = model.lower()
+                if "lite" in low:
+                    return 2
+                if low.startswith("gemma"):
+                    return 1
+                return 0
+
+            return sorted(available, key=_strength_key)
         return available
 
     def _cool(self, model: str, seconds: float, reason: str, exc: BaseException | None) -> None:

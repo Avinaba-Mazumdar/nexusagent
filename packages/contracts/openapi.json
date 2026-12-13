@@ -4,6 +4,11 @@
             "AgentDoneEventWire": {
                 "description": "Payload of the final `done` SSE event. The answer text itself arrives as `token` events.",
                 "properties": {
+                    "cacheHit": {
+                        "default": false,
+                        "title": "Cachehit",
+                        "type": "boolean"
+                    },
                     "citations": {
                         "default": [],
                         "items": {
@@ -36,10 +41,27 @@
                         "default": null,
                         "title": "Conversationid"
                     },
+                    "correctionApplied": {
+                        "default": false,
+                        "title": "Correctionapplied",
+                        "type": "boolean"
+                    },
                     "grounding": {
                         "enum": ["grounded", "weak", "none"],
                         "title": "Grounding",
                         "type": "string"
+                    },
+                    "groundingFeedback": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Groundingfeedback"
                     },
                     "injectionWarnings": {
                         "default": [],
@@ -303,6 +325,30 @@
                         "title": "Chunkid",
                         "type": "string"
                     },
+                    "denseRank": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Denserank"
+                    },
+                    "denseScore": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Densescore"
+                    },
                     "documentId": {
                         "title": "Documentid",
                         "type": "string"
@@ -341,6 +387,42 @@
                     "preview": {
                         "title": "Preview",
                         "type": "string"
+                    },
+                    "similarityScore": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Similarityscore"
+                    },
+                    "sparseRank": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Sparserank"
+                    },
+                    "sparseScore": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Sparsescore"
                     }
                 },
                 "required": ["id", "label", "chunkId", "documentId", "filename", "headerPath", "preview"],
@@ -757,6 +839,86 @@
                 "title": "MeResponse",
                 "type": "object"
             },
+            "MessageFeedbackRequestWire": {
+                "properties": {
+                    "conversationId": {
+                        "anyOf": [
+                            {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Conversationid"
+                    },
+                    "query": {
+                        "maxLength": 2000,
+                        "minLength": 1,
+                        "title": "Query",
+                        "type": "string"
+                    },
+                    "rating": {
+                        "enum": ["up", "down"],
+                        "title": "Rating",
+                        "type": "string"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "enum": ["wrong_number", "missing_citation", "outdated", "other"],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Reason"
+                    },
+                    "response": {
+                        "maxLength": 16000,
+                        "minLength": 1,
+                        "title": "Response",
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "title": "Sessionid",
+                        "type": "string"
+                    }
+                },
+                "required": ["sessionId", "query", "response", "rating"],
+                "title": "MessageFeedbackRequestWire",
+                "type": "object"
+            },
+            "MessageFeedbackResponseWire": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id"
+                    },
+                    "recorded": {
+                        "title": "Recorded",
+                        "type": "boolean"
+                    },
+                    "success": {
+                        "title": "Success",
+                        "type": "boolean"
+                    }
+                },
+                "required": ["success", "recorded"],
+                "title": "MessageFeedbackResponseWire",
+                "type": "object"
+            },
             "PlanStepWire": {
                 "properties": {
                     "description": {
@@ -944,7 +1106,7 @@
                         "type": "string"
                     },
                     "tool": {
-                        "enum": ["hybrid_rag_search", "google_search", "web_search"],
+                        "enum": ["hybrid_rag_search", "query_benchmark_metrics", "google_search", "web_search"],
                         "title": "Tool",
                         "type": "string"
                     }
@@ -1480,6 +1642,51 @@
                 ],
                 "summary": "Refresh Token",
                 "tags": ["Authentication"]
+            }
+        },
+        "/api/chat/feedback": {
+            "post": {
+                "description": "Record user thumbs-up/down feedback to feed the offline evaluation flywheel.",
+                "operationId": "submit_message_feedback_api_chat_feedback_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MessageFeedbackRequestWire"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MessageFeedbackResponseWire"
+                                }
+                            }
+                        },
+                        "description": "Successful Response"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        },
+                        "description": "Validation Error"
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "summary": "Submit Message Feedback",
+                "tags": ["Chat History"]
             }
         },
         "/api/chat/history": {

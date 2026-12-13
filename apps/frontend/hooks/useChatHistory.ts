@@ -23,6 +23,9 @@ export interface ChatItem {
     uncited?: boolean;
     grounding?: 'grounded' | 'weak' | 'none';
     query?: string;
+    sessionId?: string;
+    conversationId?: string;
+    feedback?: { rating: 'up' | 'down'; reason?: 'wrong_number' | 'missing_citation' | 'outdated' | 'other' };
     error?: string;
     stopped?: boolean;
 }

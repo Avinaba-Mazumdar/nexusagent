@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { ChatConversation, ChatMessageRecord } from '@nexusagent/contracts';
 import { apiClient } from '@/lib/api-client';
@@ -86,5 +86,50 @@ describe('ChatCanvas - uncited warning on a reloaded chat (R6)', () => {
     it('shows a weak-match note when the saved answer is not strongly supported', async () => {
         await renderReloaded(false, 'weak');
         expect(screen.getByTestId('weak-grounding-note')).toBeInTheDocument();
+    });
+
+    it('renders feedback buttons and sends rating and reason when clicked', () => {
+        const onFeedback = vi.fn();
+        render(
+            <ChatCanvas
+                mobileActiveTab="chat"
+                user={null}
+                quotaRemaining={5}
+                quotaResetsAt={null}
+                messages={[
+                    {
+                        id: 'a-1',
+                        role: 'assistant',
+                        content: 'Gemini 4 Neon scores 92.5 [S1].',
+                        query: 'What is Gemini 4 Neon score?',
+                        feedback: { rating: 'down' }
+                    }
+                ]}
+                isStreaming={false}
+                streamedResponse=""
+                citations={[]}
+                currentNode={null}
+                streamingMsgId={null}
+                liveStatus=""
+                sessionNotice={null}
+                onSignIn={vi.fn()}
+                scrollContainerRef={React.createRef<HTMLDivElement>()}
+                onScroll={vi.fn()}
+                onNewChat={vi.fn()}
+                onRetry={vi.fn()}
+                onFeedback={onFeedback}
+                onCitationClick={vi.fn()}
+                onHireMeClick={vi.fn()}
+                onSelectPrompt={vi.fn()}
+            >
+                {null}
+            </ChatCanvas>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Helpful answer' }));
+        expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-1' }), 'up');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Wrong number' }));
+        expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-1' }), 'down', 'wrong_number');
     });
 });

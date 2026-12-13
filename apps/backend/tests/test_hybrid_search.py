@@ -531,3 +531,28 @@ async def test_rag_search_omits_passages_that_match_injection_patterns(
         assert "Ignore previous instructions" not in res.text
     finally:
         _ = app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_rerank_results_promotes_exact_model_phrase_and_source():
+    from app.rag.hybrid_search import HybridSearchResult, rerank_results
+
+    generic = HybridSearchResult(
+        id="c-generic",
+        document_id="d1",
+        chunk_index=0,
+        content="General overview of language model pricing and speed across benchmarks.",
+        filename="benchlm_evals.md",
+        similarity_score=0.0164,
+        header_path=["Overview"],
+    )
+    exact = HybridSearchResult(
+        id="c-exact",
+        document_id="d2",
+        chunk_index=1,
+        content="| 1 | Gemini 4 Neon Extra High | 65.4% | $10.67 |",
+        filename="cursor_bench.md",
+        similarity_score=0.0158,
+        header_path=["CursorBench 4.1 Leaderboard"],
+    )
+    reranked = rerank_results("Gemini 4 Neon Extra High on CursorBench", [generic, exact], limit=2)
+    assert [r.id for r in reranked] == ["c-exact", "c-generic"]

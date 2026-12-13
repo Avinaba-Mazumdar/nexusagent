@@ -78,4 +78,43 @@ describe('ObservabilityPanel Component', () => {
         expect(screen.getByText('Router')).toBeInTheDocument();
         expect(screen.getByText('Chat')).toBeInTheDocument();
     });
+
+    it('renders retrieval debugger ranks, cache hit, and verified correction badges', () => {
+        render(
+            <ObservabilityPanel
+                logs={[]}
+                grounding="weak"
+                groundingFeedback="A cited statement includes numbers not found in the referenced passage."
+                cacheHit={true}
+                correctionApplied={true}
+                citations={[
+                    {
+                        id: 'cit-1',
+                        label: 'S1',
+                        chunkId: 'chk-1',
+                        documentId: 'doc-1',
+                        filename: 'cursor_bench.md',
+                        page: null,
+                        headerPath: ['CursorBench 4.1'],
+                        preview: '| 1 | Gemini 4 Neon Extra High | 65.4% |',
+                        similarityScore: 0.032,
+                        denseRank: 1,
+                        sparseRank: 2,
+                        denseScore: 0.91,
+                        sparseScore: 0.44
+                    }
+                ]}
+            />
+        );
+
+        expect(screen.getByText('Cache hit')).toBeInTheDocument();
+        expect(screen.getByText('Verified')).toBeInTheDocument();
+        expect(screen.getByText('Retrieval Ranks')).toBeInTheDocument();
+        expect(screen.getByText('[S1]')).toBeInTheDocument();
+        expect(screen.getByText('cursor_bench.md')).toBeInTheDocument();
+        expect(screen.getByText('RRF 0.032')).toBeInTheDocument();
+        expect(screen.getByText('Dense #1')).toBeInTheDocument();
+        expect(screen.getByText('cos 0.91')).toBeInTheDocument();
+        expect(screen.getByText('Lex #2')).toBeInTheDocument();
+    });
 });

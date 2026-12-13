@@ -42,6 +42,11 @@ class Citation(BaseModel):
     page: int | None = None
     header_path: list[str] = Field(default_factory=list)
     preview: str = ""
+    similarity_score: float | None = None
+    dense_rank: int | None = None
+    sparse_rank: int | None = None
+    dense_score: float | None = None
+    sparse_score: float | None = None
 
 
 class PlanStep(BaseModel):
@@ -116,6 +121,8 @@ class AgentState(BaseModel):
     # Citation checking (C4)
     invalid_citations: list[str] = Field(default_factory=list)
     uncited: bool = False
+    cache_hit: bool = False
+    correction_applied: bool = False
 
     # Token and model usage observability
     usage: list[UsageRecord] = Field(default_factory=list)

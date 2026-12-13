@@ -674,6 +674,159 @@ def test_next_node():
 
 
 def test_web_search_tool_is_off_by_default():
-    from app.agent.tools import RAG_TOOL_NAME, build_tools
+    from app.agent.tools import METRICS_TOOL_NAME, RAG_TOOL_NAME, WEB_TOOL_NAME, build_tools
 
-    assert [t.name for t in build_tools(StaticSearch([]))] == [RAG_TOOL_NAME]
+    names = [t.name for t in build_tools(StaticSearch([]))]
+    assert RAG_TOOL_NAME in names
+    assert METRICS_TOOL_NAME in names
+    assert WEB_TOOL_NAME not in names
+
+
+def test_numeric_verifier_downgrades_hallucinated_metric():
+    chunk = HybridSearchResult(
+        id="c-num-1",
+        document_id=str(uuid4()),
+        chunk_index=0,
+        content="| 2 | Gemini 4 Neon (Xhigh) | Google | 1M | 62 | $6.44 | 105 |",
+        filename="artificial_analysis.md",
+        similarity_score=0.2,
+        dense_score=0.9,
+        page=None,
+    )
+    state = AgentState(query="What is Gemini 4 Neon cost?")
+    state.retrieved_chunks = [chunk]
+    state.citations = [
+        Citation(
+            label="S1",
+            filename="artificial_analysis.md",
+            chunk_id="c-num-1",
+            document_id=chunk.document_id,
+        )
+    ]
+    state.response = "Gemini 4 Neon scores 62 and costs $9.99 per task [S1]."
+    update_grounding(state)
+    assert state.grounding == "grounded"
+
+    review_grounding(state)
+
+    assert state.grounding == "weak"
+    assert state.grounding_feedback is not None
+    assert "$9.99" in state.grounding_feedback
+
+
+def test_numeric_verifier_accepts_normalized_and_comparative_metrics():
+    c1 = HybridSearchResult(
+        id="c-num-2",
+        document_id=str(uuid4()),
+        chunk_index=0,
+        content="| Gemini 4 Hydrogen | Google | 1M | 179–185 tok/s | $8.00 |",
+        filename="artificial_analysis.md",
+        similarity_score=0.2,
+        dense_score=0.9,
+        page=None,
+    )
+    c2 = HybridSearchResult(
+        id="c-num-3",
+        document_id=str(uuid4()),
+        chunk_index=1,
+        content="| GPT-6.2 Astra | OpenAI | 1.05M | 65.2% | $8.12 |",
+        filename="cursor_bench.md",
+        similarity_score=0.2,
+        dense_score=0.88,
+        page=None,
+    )
+    state = AgentState(query="Compare Hydrogen and Astra")
+    state.retrieved_chunks = [c1, c2]
+    state.citations = [
+        Citation(
+            label="S1",
+            filename="artificial_analysis.md",
+            chunk_id="c-num-2",
+            document_id=c1.document_id,
+        ),
+        Citation(
+            label="S2",
+            filename="cursor_bench.md",
+            chunk_id="c-num-3",
+            document_id=c2.document_id,
+        ),
+    ]
+    state.response = (
+        "1. Gemini 4 Hydrogen runs at 179 tok/s and costs $8 with a 1,000,000 context [S1].\n"
+        "| GPT-6.2 Astra | 65.2% | $8.12 | 1,050,000 [S2] |"
+    )
+    update_grounding(state)
+
+    review_grounding(state)
+
+    assert state.grounding == "grounded"
+    assert state.invalid_citations == []
+    assert state.uncited is False
+
+
+def test_decompose_benchmark_query_splits_comparisons_and_sources():
+    from app.agent.graph import decompose_benchmark_query
+
+    assert decompose_benchmark_query("What is Gemini 4 Neon score?") == [
+        "What is Gemini 4 Neon score?"
+    ]
+    assert decompose_benchmark_query(
+        "Compare Claude Fable 5.2 vs GPT-6.2 Astra on CursorBench"
+    ) == ["Claude Fable 5.2 on CursorBench", "GPT-6.2 Astra on CursorBench"]
+    multi_src = decompose_benchmark_query(
+        "Gemini 4 Neon across Artificial Analysis and CursorBench"
+    )
+    assert len(multi_src) == 2
+    assert "Artificial Analysis" in multi_src[0] and "CursorBench" in multi_src[1]
+
+
+def test_select_routing_tier_escalates_and_uses_lite():
+    from app.agent.graph import select_routing_tier
+
+    high_conf = AgentState(
+        query="What is Claude Fable 5.2 score?",
+        grounding="grounded",
+        retrieved_chunks=[_chunk("c-high", 0.9)],
+    )
+    assert select_routing_tier(high_conf) == (True, False)
+
+    weak_state = AgentState(
+        query="What is Claude Fable 5.2 score?",
+        grounding="weak",
+        retrieved_chunks=[_chunk("c-weak", 0.3)],
+    )
+    assert select_routing_tier(weak_state) == (False, True)
+
+    comparative = AgentState(
+        query="Compare Claude Fable 5.2 vs GPT-6.2 Astra",
+        grounding="grounded",
+        retrieved_chunks=[_chunk("c-high", 0.9)],
+    )
+    assert select_routing_tier(comparative) == (False, True)
+
+
+@pytest.mark.asyncio
+async def test_preload_node_interleaves_decomposed_queries():
+    from app.agent.graph import preload_node
+
+    class _QueryRouterSearch(StaticSearch):
+        def __init__(self):
+            super().__init__([])
+            self.queries: list[str] = []
+
+        async def search(self, query: str, **_kwargs: object) -> list[HybridSearchResult]:
+            self.queries.append(query)
+            if "Fable" in query:
+                return [_chunk("fable-1", 0.9), _chunk("fable-2", 0.85)]
+            return [_chunk("astra-1", 0.88), _chunk("astra-2", 0.82)]
+
+    engine = _QueryRouterSearch()
+    state = AgentState(query="Compare Fable 5.2 vs GPT-6.2 Astra")
+    updated = await preload_node(state, search_engine=engine)
+    assert len(engine.queries) == 2
+    assert [c.id for c in updated.retrieved_chunks] == [
+        "fable-1",
+        "astra-1",
+        "fable-2",
+        "astra-2",
+    ]

@@ -147,6 +147,21 @@ class Settings(BaseSettings):
     GOOGLE_AUTH_PER_IP_PER_HOUR: int = 20
     # Google Search grounding (chat node) and the agent's web_search tool. Off: RAG-only agent.
     WEB_SEARCH_ENABLED: bool = False
+    # Post-RRF lexical/entity reranking, comparative sub-query decomposition, and confidence routing.
+    RAG_RERANK_ENABLED: bool = True
+    RAG_MULTI_QUERY_DECOMPOSITION: bool = True
+    ADAPTIVE_MODEL_ESCALATION: bool = True
+    ADAPTIVE_LITE_DENSE_THRESHOLD: float = 0.75
+    STRUCTURED_METRICS_TOOL_ENABLED: bool = True
+    SEMANTIC_CACHE_ENABLED: bool = True
+    SEMANTIC_CACHE_SIMILARITY_THRESHOLD: float = 0.96
+    SEMANTIC_CACHE_TTL_SECONDS: int = 86400
+    GROUNDING_SELF_CORRECTION_ENABLED: bool = False
+    OTEL_TRACING_ENABLED: bool = False
+    OTEL_SERVICE_NAME: str = "nexusagent-backend"
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+    MCP_EXTENDED_TOOLS_ENABLED: bool = True
+    FEEDBACK_CAPTURE_ENABLED: bool = True
     REFRESH_PER_IP_PER_HOUR: int = 60
     # Number of trusted reverse proxies in front of the API (Render alone = 1; Cloudflare in front
     # of Render = 2). 0 keys per-IP limits on the socket address, which behind a proxy is the

@@ -162,6 +162,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/api/chat/feedback': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Message Feedback
+         * @description Record user thumbs-up/down feedback to feed the offline evaluation flywheel.
+         */
+        post: operations['submit_message_feedback_api_chat_feedback_post'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/api/chat/history': {
         parameters: {
             query?: never;
@@ -339,6 +359,11 @@ export interface components {
          */
         AgentDoneEventWire: {
             /**
+             * Cachehit
+             * @default false
+             */
+            cacheHit: boolean;
+            /**
              * Citations
              * @default []
              */
@@ -354,10 +379,20 @@ export interface components {
              */
             conversationId: string | null;
             /**
+             * Correctionapplied
+             * @default false
+             */
+            correctionApplied: boolean;
+            /**
              * Grounding
              * @enum {string}
              */
             grounding: 'grounded' | 'weak' | 'none';
+            /**
+             * Groundingfeedback
+             * @default null
+             */
+            groundingFeedback: string | null;
             /**
              * Injectionwarnings
              * @default []
@@ -477,6 +512,16 @@ export interface components {
         CitationWire: {
             /** Chunkid */
             chunkId: string;
+            /**
+             * Denserank
+             * @default null
+             */
+            denseRank: number | null;
+            /**
+             * Densescore
+             * @default null
+             */
+            denseScore: number | null;
             /** Documentid */
             documentId: string;
             /** Filename */
@@ -494,6 +539,21 @@ export interface components {
             page: number | null;
             /** Preview */
             preview: string;
+            /**
+             * Similarityscore
+             * @default null
+             */
+            similarityScore: number | null;
+            /**
+             * Sparserank
+             * @default null
+             */
+            sparseRank: number | null;
+            /**
+             * Sparsescore
+             * @default null
+             */
+            sparseScore: number | null;
         };
         /** DocumentChunkWire */
         DocumentChunkWire: {
@@ -665,6 +725,33 @@ export interface components {
             quota: components['schemas']['QuotaStatus'];
             user: components['schemas']['UserSession'];
         };
+        /** MessageFeedbackRequestWire */
+        MessageFeedbackRequestWire: {
+            /** Conversationid */
+            conversationId?: string | null;
+            /** Query */
+            query: string;
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: 'up' | 'down';
+            /** Reason */
+            reason?: ('wrong_number' | 'missing_citation' | 'outdated' | 'other') | null;
+            /** Response */
+            response: string;
+            /** Sessionid */
+            sessionId: string;
+        };
+        /** MessageFeedbackResponseWire */
+        MessageFeedbackResponseWire: {
+            /** Id */
+            id?: string | null;
+            /** Recorded */
+            recorded: boolean;
+            /** Success */
+            success: boolean;
+        };
         /** PlanStepWire */
         PlanStepWire: {
             /** Description */
@@ -766,7 +853,7 @@ export interface components {
              * Tool
              * @enum {string}
              */
-            tool: 'hybrid_rag_search' | 'google_search' | 'web_search';
+            tool: 'hybrid_rag_search' | 'query_benchmark_metrics' | 'google_search' | 'web_search';
         };
         /** SseToolResultEvent */
         SseToolResultEvent: {
@@ -908,6 +995,8 @@ export type HybridSearchResponseWire = components['schemas']['HybridSearchRespon
 export type HybridSearchResultWire = components['schemas']['HybridSearchResultWire'];
 export type InjectionWarningWire = components['schemas']['InjectionWarningWire'];
 export type MeResponse = components['schemas']['MeResponse'];
+export type MessageFeedbackRequestWire = components['schemas']['MessageFeedbackRequestWire'];
+export type MessageFeedbackResponseWire = components['schemas']['MessageFeedbackResponseWire'];
 export type PlanStepWire = components['schemas']['PlanStepWire'];
 export type QuotaStatus = components['schemas']['QuotaStatus'];
 export type SseErrorEvent = components['schemas']['SseErrorEvent'];
@@ -1132,6 +1221,39 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['TokenResponse'];
+                };
+            };
+        };
+    };
+    submit_message_feedback_api_chat_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['MessageFeedbackRequestWire'];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['MessageFeedbackResponseWire'];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['HTTPValidationError'];
                 };
             };
         };

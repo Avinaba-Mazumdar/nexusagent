@@ -42,6 +42,7 @@ jobs:
               env:
                   TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nexus_test
             - run: '! grep -q SKIPPED pytest.out'
+            - run: uv run python ../../evals/run_eval.py --check-baseline
 
     contracts:
         # packages/contracts/src/generated.ts is generated from the API's OpenAPI schema; fail on drift.

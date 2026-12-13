@@ -18,7 +18,16 @@ import { WorkspaceSidebar, type WorkspaceDoc, type UploadState } from '@/compone
 import { ChatCanvas } from '@/components/chat-canvas';
 import { Composer } from '@/components/composer';
 import { useChatHistory, type ChatItem } from '@/hooks/useChatHistory';
-import type { ChatConversation, Citation, DocumentListResponse, DocumentMetadata, DocumentUploadResponse, UsageEvent } from '@nexusagent/contracts';
+import type {
+    ChatConversation,
+    Citation,
+    DocumentListResponse,
+    DocumentMetadata,
+    DocumentUploadResponse,
+    MessageFeedbackRequest,
+    MessageFeedbackResponse,
+    UsageEvent
+} from '@nexusagent/contracts';
 import { SourceDialog } from '@/components/canvas';
 import { applyTheme, readThemeFromDocument, THEME_STORAGE_KEY, type ThemeName } from '@/lib/theme';
 
@@ -375,6 +384,8 @@ export default function Home() {
                               webSources: result.webSources,
                               uncited: result.uncited,
                               grounding: result.grounding,
+                              sessionId: result.sessionId,
+                              conversationId: result.conversationId ?? undefined,
                               error: undefined,
                               stopped: false
                           }
@@ -422,6 +433,25 @@ export default function Home() {
         if (quotaRemaining <= 0) return;
         updateMessage(msg.id, { content: '', error: undefined, stopped: false });
         void streamInto(msg.query, msg.id);
+    };
+
+    const handleFeedback = (msg: ChatItem, rating: 'up' | 'down', reason?: 'wrong_number' | 'missing_citation' | 'outdated' | 'other') => {
+        if (!msg.query || !msg.content) return;
+        updateMessage(msg.id, { feedback: { rating, reason } });
+        const payload: MessageFeedbackRequest = {
+            sessionId: msg.sessionId || activeSessionId || msg.id,
+            conversationId: msg.conversationId ?? null,
+            query: msg.query,
+            response: msg.content,
+            rating,
+            reason: reason ?? null
+        };
+        void apiClient<MessageFeedbackResponse>('/api/chat/feedback', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        }).catch(() => {
+            // Best-effort telemetry; keep optimistic state without interrupting chat.
+        });
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -508,6 +538,7 @@ export default function Home() {
                     onScroll={handleThreadScroll}
                     onNewChat={handleNewChat}
                     onRetry={handleRetry}
+                    onFeedback={handleFeedback}
                     onCitationClick={setActiveCitation}
                     onHireMeClick={() => setHireMeModalOpen(true)}
                     onSelectPrompt={(text) => setPrompt(text)}
@@ -531,6 +562,10 @@ export default function Home() {
                     nodeHistory={agentStream.nodeHistory}
                     plan={agentStream.plan}
                     grounding={agentStream.grounding}
+                    groundingFeedback={agentStream.groundingFeedback}
+                    cacheHit={agentStream.cacheHit}
+                    correctionApplied={agentStream.correctionApplied}
+                    citations={agentStream.citations}
                     usage={usage}
                     sessionTokens={sessionTokens}
                     toolCalls={toolCalls}

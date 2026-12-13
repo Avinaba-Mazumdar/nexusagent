@@ -14,8 +14,15 @@ from app.agent.model_router import ModelRouter
 from app.agent.state import WebSource
 from app.config import settings
 from app.rag.hybrid_search import DEFAULT_RRF_K, HybridSearchEngine, HybridSearchResult
+from app.rag.structured_metrics import (
+    BenchmarkQueryArgs,
+    BenchmarkQueryResult,
+    format_metrics_markdown,
+    query_metrics,
+)
 
 RAG_TOOL_NAME = "hybrid_rag_search"
+METRICS_TOOL_NAME = "query_benchmark_metrics"
 WEB_TOOL_NAME = "web_search"
 RETRIEVAL_LIMIT = 5
 AGENT_DENSE_WEIGHT = 0.6
@@ -162,10 +169,19 @@ async def run_web_search(query: str) -> WebSearchResult:
     )
 
 
+def run_structured_metrics_query(args: BenchmarkQueryArgs) -> BenchmarkQueryResult:
+    return query_metrics(args)
+
+
 def build_tools(engine: HybridSearchEngine) -> list[StructuredTool]:
     async def _rag(query: str) -> str:
         chunks = await run_rag_search(engine, query, None)
         return "\n\n".join(c.content for c in chunks)
+
+    async def _metrics(**kwargs: object) -> str:
+        args = BenchmarkQueryArgs.model_validate(kwargs)
+        result = run_structured_metrics_query(args)
+        return format_metrics_markdown(result, args.sort_by)
 
     async def _web(query: str) -> str:
         return (await run_web_search(query)).summary
@@ -181,6 +197,18 @@ def build_tools(engine: HybridSearchEngine) -> list[StructuredTool]:
             args_schema=RagSearchArgs,
         ),
     ]
+    if settings.STRUCTURED_METRICS_TOOL_ENABLED:
+        tools.append(
+            StructuredTool.from_function(
+                coroutine=_metrics,
+                name=METRICS_TOOL_NAME,
+                description=(
+                    "Filter, sort, rank, or aggregate structured benchmark rows across Artificial Analysis, "
+                    + "BenchLM, CursorBench, and OpenRouter (use for top-N, cheapest under $X, averages)."
+                ),
+                args_schema=BenchmarkQueryArgs,
+            )
+        )
     if settings.WEB_SEARCH_ENABLED:
         tools.append(
             StructuredTool.from_function(
@@ -195,5 +223,6 @@ def build_tools(engine: HybridSearchEngine) -> list[StructuredTool]:
 
 TOOL_ARGS: dict[str, type[BaseModel]] = {
     RAG_TOOL_NAME: RagSearchArgs,
+    METRICS_TOOL_NAME: BenchmarkQueryArgs,
     WEB_TOOL_NAME: WebSearchArgs,
 }

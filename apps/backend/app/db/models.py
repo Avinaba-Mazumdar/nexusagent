@@ -207,6 +207,21 @@ class ChatConversationDetailWire(WireModel):
     messages: list[ChatMessageWire]
 
 
+class MessageFeedbackRequestWire(BaseModel):
+    sessionId: str = Field(..., min_length=1, max_length=64)
+    conversationId: UUID | None = None
+    query: str = Field(..., min_length=1, max_length=2000)
+    response: str = Field(..., min_length=1, max_length=16000)
+    rating: Literal["up", "down"]
+    reason: Literal["wrong_number", "missing_citation", "outdated", "other"] | None = None
+
+
+class MessageFeedbackResponseWire(BaseModel):
+    success: bool
+    recorded: bool
+    id: str | None = None
+
+
 # Wire Schemas matching packages/contracts/src/agent.ts (SSE payloads, not routes)
 
 
@@ -228,6 +243,11 @@ class CitationWire(WireModel):
     page: int | None = None
     header_path: list[str]
     preview: str
+    similarity_score: float | None = None
+    dense_rank: int | None = None
+    sparse_rank: int | None = None
+    dense_score: float | None = None
+    sparse_score: float | None = None
 
 
 class InjectionWarningWire(WireModel):
@@ -280,7 +300,7 @@ class SseToolCallEvent(BaseModel):
     """Sent just before a tool runs. The matching `tool_result` follows when it finishes."""
 
     sessionId: str
-    tool: Literal["hybrid_rag_search", "google_search", "web_search"]
+    tool: Literal["hybrid_rag_search", "query_benchmark_metrics", "google_search", "web_search"]
     arguments: dict[str, object]
 
 
@@ -324,10 +344,13 @@ class AgentDoneEventWire(BaseModel):
     injectionWarnings: list[InjectionWarningWire] = []
     webSources: list[WebSourceWire] = []
     grounding: Literal["grounded", "weak", "none"]
+    groundingFeedback: str | None = None
     model: str | None = None
     quotaRemaining: int | None = None
     invalidCitations: list[str] = []
     uncited: bool = False
+    cacheHit: bool = False
+    correctionApplied: bool = False
     isComplete: bool
     completedAt: str | None = None
 

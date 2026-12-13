@@ -172,3 +172,41 @@ CREATE TABLE IF NOT EXISTS model_cooldowns (
 );
 
 CREATE INDEX IF NOT EXISTS idx_model_cooldowns_retry_after ON model_cooldowns(retry_after);
+
+-- 9. Semantic query cache (pgvector similarity cache, invalidated via corpus_fingerprint)
+CREATE TABLE IF NOT EXISTS semantic_cache (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    corpus_fingerprint VARCHAR(64) NOT NULL,
+    document_id UUID REFERENCES documents(id) ON DELETE CASCADE,
+    query_text TEXT NOT NULL,
+    query_embedding VECTOR(768) NOT NULL,
+    response TEXT NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    citations JSONB NOT NULL DEFAULT '[]'::jsonb,
+    grounding VARCHAR(20) NOT NULL DEFAULT 'grounded',
+    grounding_feedback TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_semantic_cache_embedding_hnsw
+    ON semantic_cache USING hnsw (query_embedding vector_cosine_ops)
+    WITH (m = 16, ef_construction = 64);
+
+CREATE INDEX IF NOT EXISTS idx_semantic_cache_fingerprint
+    ON semantic_cache(corpus_fingerprint, created_at DESC);
+
+-- 10. User feedback on assistant answers (feeds offline eval flywheel)
+CREATE TABLE IF NOT EXISTS message_feedback (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    session_id VARCHAR(64) NOT NULL,
+    conversation_id UUID REFERENCES agent_conversations(id) ON DELETE CASCADE,
+    query TEXT NOT NULL,
+    response TEXT NOT NULL,
+    rating VARCHAR(8) NOT NULL CHECK (rating IN ('up', 'down')),
+    reason VARCHAR(32),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_message_feedback_rating_created
+    ON message_feedback(rating, created_at DESC);

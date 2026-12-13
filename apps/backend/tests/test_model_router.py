@@ -382,3 +382,19 @@ def test_text_models_try_lite_then_gemma_then_full_flash():
         "gemini-3.8-flash",
         "gemini-3.6-flash",
     ]
+
+
+def test_prefer_strong_sorts_full_flash_before_gemma_and_lite():
+    models = [
+        "gemini-3.5-flash-lite",
+        "gemma-4-31b-it",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+    ]
+    router = ModelRouter(models)
+    assert router.candidates(prefer_strong=True) == [
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemma-4-31b-it",
+        "gemini-3.5-flash-lite",
+    ]

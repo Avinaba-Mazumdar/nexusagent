@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -9,6 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.config import settings
 from app.db.neon import NeonDatabase, neon_db
 from app.rag.embeddings import EmbeddingService, default_embedding_service
 
@@ -38,6 +40,73 @@ class HybridSearchResult(BaseModel):
 DEFAULT_DENSE_WEIGHT = 0.5
 DEFAULT_SPARSE_WEIGHT = 0.5
 DEFAULT_RRF_K = 60
+
+_RERANK_TOKEN_RE = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
+_RERANK_STOPWORDS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "what",
+        "which",
+        "who",
+        "how",
+        "are",
+        "was",
+        "per",
+        "its",
+        "between",
+        "compare",
+    }
+)
+
+
+def _rerank_terms(text: str) -> list[str]:
+    return [t for t in _RERANK_TOKEN_RE.findall(text.lower()) if t not in _RERANK_STOPWORDS]
+
+
+def rerank_results(
+    query: str,
+    results: Sequence[HybridSearchResult],
+    limit: int = 5,
+) -> list[HybridSearchResult]:
+    """Rerank fused RRF candidates by exact phrase, model-bigram, and provenance affinity."""
+    if not results:
+        return []
+    q_terms = _rerank_terms(query)
+    if not q_terms:
+        return list(results[:limit])
+
+    q_bigrams = {f"{q_terms[i]} {q_terms[i + 1]}" for i in range(len(q_terms) - 1)}
+    q_term_set = set(q_terms)
+    max_rrf = max((r.similarity_score for r in results), default=0.0) or 1.0
+
+    scored: list[tuple[float, HybridSearchResult]] = []
+    for item in results:
+        rrf_norm = item.similarity_score / max_rrf
+        content_lower = item.content.lower()
+        content_terms = set(_rerank_terms(item.content))
+        provenance_terms = set(_rerank_terms(f"{item.filename} {' '.join(item.header_path)}"))
+
+        term_coverage = len(q_term_set & content_terms) / len(q_term_set)
+        provenance_hit = (
+            len(q_term_set & provenance_terms) / len(q_term_set) if provenance_terms else 0.0
+        )
+        bigram_hit = (
+            sum(1 for bg in q_bigrams if bg in content_lower) / len(q_bigrams) if q_bigrams else 0.0
+        )
+
+        combined = (
+            0.55 * rrf_norm + 0.25 * term_coverage + 0.12 * bigram_hit + 0.08 * provenance_hit
+        )
+        scored.append((combined, item))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored[:limit]]
 
 
 Candidate = Mapping[str, object]
@@ -223,16 +292,20 @@ class HybridSearchEngine:
             ),
         )
 
-        # Fuse rankings using Reciprocal Rank Fusion
+        # Fuse rankings using Reciprocal Rank Fusion, then rerank top pool when enabled.
+        rerank_enabled = settings.RAG_RERANK_ENABLED
+        fusion_limit = max(limit * 3, 15) if rerank_enabled else limit
         fused = compute_rrf(
             dense_results=dense_candidates,
             sparse_results=sparse_candidates,
             dense_weight=dense_weight,
             sparse_weight=sparse_weight,
             rrf_k=rrf_k,
-            limit=limit,
+            limit=fusion_limit,
         )
 
+        if rerank_enabled and len(fused) > 1:
+            return rerank_results(clean_query, fused, limit=limit)
         return fused
 
 

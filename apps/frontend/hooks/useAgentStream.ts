@@ -80,6 +80,9 @@ export function useAgentStream(options?: UseAgentStreamOptions) {
     const [webSources, setWebSources] = React.useState<WebSource[]>([]);
     const [streamedResponse, setStreamedResponse] = React.useState('');
     const [grounding, setGrounding] = React.useState<Grounding | null>(null);
+    const [groundingFeedback, setGroundingFeedback] = React.useState<string | null>(null);
+    const [cacheHit, setCacheHit] = React.useState(false);
+    const [correctionApplied, setCorrectionApplied] = React.useState(false);
 
     const abortControllerRef = React.useRef<AbortController | null>(null);
 
@@ -105,6 +108,9 @@ export function useAgentStream(options?: UseAgentStreamOptions) {
             setWebSources([]);
             setStreamedResponse('');
             setGrounding(null);
+            setGroundingFeedback(null);
+            setCacheHit(false);
+            setCorrectionApplied(false);
 
             const controller = new AbortController();
             abortControllerRef.current = controller;
@@ -227,7 +233,10 @@ export function useAgentStream(options?: UseAgentStreamOptions) {
                                     });
                                     if (data.error) {
                                         emitLog('RAG', `Tool ${data.tool} failed: ${data.error}`);
-                                    } else if (data.tool === 'hybrid_rag_search' && Array.isArray(data.citations)) {
+                                    } else if (
+                                        (data.tool === 'hybrid_rag_search' || data.tool === 'query_benchmark_metrics') &&
+                                        Array.isArray(data.citations)
+                                    ) {
                                         setCitations(data.citations);
                                         emitLog(
                                             'RAG',
@@ -274,7 +283,11 @@ export function useAgentStream(options?: UseAgentStreamOptions) {
                                     if (data.citations !== undefined) setCitations(data.citations);
                                     if (data.webSources !== undefined) setWebSources(data.webSources);
                                     if (data.grounding) setGrounding(data.grounding);
+                                    if (data.groundingFeedback !== undefined) setGroundingFeedback(data.groundingFeedback ?? null);
+                                    if (typeof data.cacheHit === 'boolean') setCacheHit(data.cacheHit);
+                                    if (typeof data.correctionApplied === 'boolean') setCorrectionApplied(data.correctionApplied);
                                     if (data.nodeHistory) setNodeHistory(data.nodeHistory);
+                                    if (data.cacheHit) emitLog('RAG', 'Served from semantic cache (0 inference tokens)');
                                     if (data.model) emitLog('INFERENCE', `Answered by ${data.model}`);
                                     const totalLatencyMs = Math.round(performance.now() - startTime);
                                     options?.onMetricUpdate?.((prev) => ({ ...prev, totalLatencyMs }));
@@ -320,6 +333,9 @@ export function useAgentStream(options?: UseAgentStreamOptions) {
         webSources,
         streamedResponse,
         grounding,
+        groundingFeedback,
+        cacheHit,
+        correctionApplied,
         startStream,
         cancelStream
     };

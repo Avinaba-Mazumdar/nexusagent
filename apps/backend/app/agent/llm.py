@@ -176,6 +176,7 @@ async def call_with_routing[T](
     router: ModelRouter,
     *,
     prefer_lite: bool = False,
+    prefer_strong: bool = False,
     run: Callable[[ChatModel, MarkForwarded], Awaitable[T]],
 ) -> tuple[T, str]:
     """`run(llm, mark_forwarded)` performs one call and returns its result. It calls
@@ -188,7 +189,7 @@ async def call_with_routing[T](
         nonlocal forwarded
         forwarded = True
 
-    for model in router.candidates(prefer_lite=prefer_lite):
+    for model in router.candidates(prefer_lite=prefer_lite, prefer_strong=prefer_strong):
         llm = get_llm(settings.GEMINI_API_KEY, model)
         try:
             result = await run(llm, mark_forwarded)

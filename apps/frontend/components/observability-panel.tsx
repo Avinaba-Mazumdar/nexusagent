@@ -2,11 +2,11 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { Activity, CheckCircle2, ChevronRight, Cpu, GitFork, Loader2, RefreshCw, Terminal, Wrench, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, ChevronRight, Cpu, GitFork, Layers, Loader2, RefreshCw, Terminal, Wrench, XCircle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { Grounding, PlanStep, UsageEvent } from '@nexusagent/contracts';
+import type { Citation, Grounding, PlanStep, UsageEvent } from '@nexusagent/contracts';
 
 export interface LogEntry {
     id: string;
@@ -35,6 +35,10 @@ export interface ObservabilityPanelProps {
     nodeHistory?: string[];
     plan?: PlanStep[];
     grounding?: Grounding | null;
+    groundingFeedback?: string | null;
+    cacheHit?: boolean;
+    correctionApplied?: boolean;
+    citations?: Citation[];
     usage?: UsageEvent[];
     sessionTokens?: { input: number; output: number; total: number };
     toolCalls?: ToolCallItem[];
@@ -65,6 +69,10 @@ export function ObservabilityPanel({
     nodeHistory = [],
     plan = [],
     grounding = null,
+    groundingFeedback = null,
+    cacheHit = false,
+    correctionApplied = false,
+    citations = [],
     usage = [],
     sessionTokens,
     toolCalls = [],
@@ -168,22 +176,39 @@ export function ObservabilityPanel({
                 </div>
 
                 {/* Grounding: did retrieval find usable sources? */}
-                {grounding && (
-                    <div className="mt-2 pt-1.5 border-t border-border flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground flex items-center gap-1">
-                            <RefreshCw className="h-3 w-3 text-primary" aria-hidden="true" />
-                            Sources:
-                        </span>
-                        <Badge
-                            variant="outline"
-                            className={`text-xs font-bold ${
-                                grounding === 'grounded'
-                                    ? 'border-success-border text-success bg-success-bg'
-                                    : 'border-warning-border text-warning bg-warning-bg'
-                            }`}
-                        >
-                            {grounding === 'grounded' ? 'Grounded' : grounding === 'weak' ? 'Weak match' : 'None found'}
-                        </Badge>
+                {(grounding || cacheHit || correctionApplied) && (
+                    <div className="mt-2 pt-1.5 border-t border-border space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-1">
+                            <span className="text-muted-foreground flex items-center gap-1">
+                                <RefreshCw className="h-3 w-3 text-primary" aria-hidden="true" />
+                                Sources:
+                            </span>
+                            <div className="flex items-center gap-1 flex-wrap justify-end">
+                                {cacheHit && (
+                                    <Badge variant="soft" className="text-xs px-1.5 py-0 bg-primary/15 text-primary">
+                                        Cache hit
+                                    </Badge>
+                                )}
+                                {correctionApplied && (
+                                    <Badge variant="outline" className="text-xs px-1.5 py-0 border-primary/30 text-primary">
+                                        Verified
+                                    </Badge>
+                                )}
+                                {grounding && (
+                                    <Badge
+                                        variant="outline"
+                                        className={`text-xs font-bold ${
+                                            grounding === 'grounded'
+                                                ? 'border-success-border text-success bg-success-bg'
+                                                : 'border-warning-border text-warning bg-warning-bg'
+                                        }`}
+                                    >
+                                        {grounding === 'grounded' ? 'Grounded' : grounding === 'weak' ? 'Weak match' : 'None found'}
+                                    </Badge>
+                                )}
+                            </div>
+                        </div>
+                        {groundingFeedback && grounding === 'weak' && <p className="text-xs text-muted-foreground leading-snug">{groundingFeedback}</p>}
                     </div>
                 )}
 
@@ -294,6 +319,41 @@ export function ObservabilityPanel({
                     </div>
                 )}
             </Card>
+
+            {/* Retrieval Debugger Card (RRF + dense/sparse breakdown) */}
+            {citations.length > 0 && (
+                <Card className="p-2.5 shadow-2xs border-border bg-secondary/15" data-testid="retrieval-debugger-card">
+                    <div className="flex items-center justify-between text-xs font-heading font-semibold text-foreground mb-1.5">
+                        <div className="flex items-center gap-1.5">
+                            <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            <span>Retrieval Ranks</span>
+                        </div>
+                        <span className="text-xs text-muted-foreground font-mono">({citations.length})</span>
+                    </div>
+                    <div className="space-y-1">
+                        {citations.map((c) => (
+                            <div key={c.id} className="p-1.5 rounded-md bg-card border border-border/70 text-xs">
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="font-mono font-semibold text-primary shrink-0">[{c.label}]</span>
+                                    <span className="text-foreground truncate flex-1" title={c.filename}>
+                                        {c.filename}
+                                    </span>
+                                    {c.similarityScore != null && (
+                                        <span className="font-mono text-muted-foreground shrink-0">RRF {c.similarityScore.toFixed(3)}</span>
+                                    )}
+                                </div>
+                                {(c.denseRank != null || c.sparseRank != null || c.denseScore != null) && (
+                                    <div className="flex items-center gap-2 mt-0.5 text-xs font-mono text-muted-foreground">
+                                        {c.denseRank != null && <span>Dense #{c.denseRank}</span>}
+                                        {c.denseScore != null && <span>cos {c.denseScore.toFixed(2)}</span>}
+                                        {c.sparseRank != null && <span>Lex #{c.sparseRank}</span>}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            )}
 
             {/* Run Latency Metrics (client-measured) */}
             <Card className="p-2.5 shadow-2xs border-border bg-secondary/15" data-testid="run-metrics">

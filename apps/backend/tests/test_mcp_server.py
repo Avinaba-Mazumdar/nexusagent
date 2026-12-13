@@ -167,3 +167,53 @@ async def test_fetch_tool_success(monkeypatch: pytest.MonkeyPatch):
     assert len(audit_calls) == 1
     assert audit_calls[0]["tool_name"] == "mcp.fetch"
     assert audit_calls[0]["mcp_server"] == "mcp-public"
+
+
+@pytest.mark.asyncio
+async def test_extended_mcp_tools_resources_and_prompts(monkeypatch: pytest.MonkeyPatch):
+    audit_calls: list[dict[str, object]] = []
+
+    async def fake_log_tool_audit(**kwargs: object) -> None:
+        audit_calls.append(dict(kwargs))
+
+    monkeypatch.setattr("app.mcp.server.default_audit_logger.log_tool_audit", fake_log_tool_audit)
+
+    async with connected_client() as client:
+        tools_result = await client.list_tools()
+        tool_names = {tool.name for tool in tools_result.tools}
+        assert {"search", "fetch", "compare_models", "filter_leaderboard"} <= tool_names
+
+        cmp_res = await client.call_tool(
+            "compare_models",
+            {"models": ["Claude Fable 5.2", "GPT-6.2 Astra"], "source": "cursor_bench"},
+        )
+        assert not cmp_res.is_error
+        assert isinstance(cmp_res.content[0], TextContent)
+        cmp_data = json.loads(cmp_res.content[0].text)
+        assert len(cmp_data["comparisons"]["GPT-6.2 Astra"]) >= 1
+
+        flt_res = await client.call_tool(
+            "filter_leaderboard",
+            {"source": "cursor_bench", "max_cost_per_task": 2.0, "limit": 3},
+        )
+        assert not flt_res.is_error
+        assert isinstance(flt_res.content[0], TextContent)
+        flt_data = json.loads(flt_res.content[0].text)
+        assert flt_data["totalMatches"] >= 3
+        assert len(flt_data["rows"]) <= 3
+
+        resources_res = await client.list_resources()
+        uris = {str(r.uri) for r in resources_res.resources}
+        assert "benchmark://corpus" in uris
+
+        corpus_res = await client.read_resource("benchmark://corpus")
+        assert "cursor_bench" in str(corpus_res.contents[0])
+
+        prompts_res = await client.list_prompts()
+        prompt_names = {p.name for p in prompts_res.prompts}
+        assert "evaluate_model_tradeoffs" in prompt_names
+
+    assert [c["tool_name"] for c in audit_calls] == [
+        "mcp.compare_models",
+        "mcp.filter_leaderboard",
+    ]

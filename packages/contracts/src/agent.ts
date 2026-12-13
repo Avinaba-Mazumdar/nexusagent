@@ -3,7 +3,8 @@ import type { AgentDoneEventWire, CitationWire, InjectionWarningWire, PlanStepWi
 export type PlanStep = PlanStepWire;
 
 /** A source shown to the model. The answer cites it inline as `[label]`, e.g. `[S1]`. */
-export type Citation = CitationWire;
+type CitationRankFields = 'similarityScore' | 'denseRank' | 'sparseRank' | 'denseScore' | 'sparseScore';
+export type Citation = Omit<CitationWire, CitationRankFields> & Partial<Pick<CitationWire, CitationRankFields>>;
 
 export type Grounding = AgentDoneEventWire['grounding'];
 
